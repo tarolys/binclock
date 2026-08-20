@@ -1,0 +1,95 @@
+# Binary Clock: handover
+
+## What this is
+
+A single-page binary clock meant to be left running fullscreen as a screensaver. No build step, no dependencies, no backend. Three static files served from any web server, or opened straight from disk.
+
+The display is a 6 x 4 grid of squares. Nothing else is on screen: no numerals, no date, no controls, no branding. That is deliberate and requested, so do not add a digital readout underneath.
+
+## How the clock encodes time
+
+Binary-coded decimal, one column per decimal digit of a 12-hour time:
+
+| Column (left to right) | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| Meaning | tens of hours | units of hours | tens of minutes | units of minutes | tens of seconds | units of seconds |
+
+Within a column the **bottom** row is the least significant bit (value 1) and the **top** row is the most significant (value 8). Reading a column bottom-up gives bits 1, 2, 4, 8.
+
+Tens of hours only ever needs 1 bit, and tens of minutes and seconds only need 3, but every column still renders 4 rows. That is intentional: the requester wants a consistent rectangular grid, so the surplus cells stay dark forever. Do not optimise them away.
+
+Hours are 12-hour, and midnight and noon render as 12 rather than 00, via `getHours() % 12 || 12`.
+
+Worked example, 11:56:37, six columns written top-bit-first:
+
+```
+0001  0001  0101  0110  0011  0111
+  1     1     5     6     3     7
+```
+
+That exact case is the regression test described under "How to test".
+
+## File map
+
+- `index.html`: document shell. Holds the empty `<main class="clock">` that the script fills, plus a visually hidden `#readout` live region carrying the time as text for screen readers. Inline SVG data-URI favicon. No external assets.
+- `style.css`: all colour tokens in `:root`, plus the grid and the on/off cell states.
+- `script.js`: grid construction, per-second tick, idle cursor hiding, fullscreen toggle. Around 100 lines, no framework.
+
+## Colour and sizing tokens
+
+All in `:root` in `style.css`:
+
+- `--bg` `hsl(20 20% 8%)` and `--bg-lift` `hsl(18 22% 12%)`: near-black with a warm brown cast, painted as a soft radial gradient so the centre lifts slightly behind the grid. The brief was "not too black, just a hint of colour".
+- `--cell-off` `hsl(16 13% 15%)`: unlit cell, same warm family, visible enough that the grid still reads as a grid.
+- `--cell-on` `hsl(6 62% 95%)`: lit cell, near white with warmth and a pink lean.
+- `--glow`: low-alpha warm halo used as the lit cell's `box-shadow`.
+- `--cell` `min(14.5vw, 21vh)`: square edge length. The `vh` term wins on normal desktop aspect ratios; the `vw` term protects narrow windows.
+- `--gap` `calc(var(--cell) * 0.055)` and `--radius` `calc(var(--cell) * 0.04)`: deliberately small. Squares should nearly touch, with a thin divider and only faint corner softening.
+
+Everything scales off `--cell`, so resizing the window is the only sizing control that exists.
+
+## State model
+
+There is effectively no state. Each tick reads `new Date()`, derives six digits, and toggles the `.on` class on the 24 cells. Nothing is stored between ticks and nothing persists across reloads.
+
+`cells` in `script.js` is indexed `cells[column][row]` with row 0 at the top. The DOM itself is row-major, because that is how CSS grid flows, so the build loop iterates rows outside and columns inside while the update loop iterates columns outside. Keep that in mind before rewriting either loop.
+
+## Timing
+
+`tick()` renders, then schedules itself with `setTimeout(tick, 1000 - now.getMilliseconds() + 5)`. That re-aligns to the wall-clock second on every tick instead of accumulating drift the way a plain `setInterval(..., 1000)` would. The `+ 5` is slack so the timeout cannot land a millisecond early and repaint the same second twice.
+
+Background tabs get throttled by the browser, so `visibilitychange` calls `tick()` again on return, resyncing immediately rather than waiting out a stale timer.
+
+## Interaction
+
+- Click anywhere, or press `F` or `Enter`, to toggle fullscreen via the Fullscreen API. Failures are swallowed, since `requestFullscreen` rejects when it is not driven by a user gesture.
+- The cursor hides after 2 seconds without pointer, key, or wheel input, through `body.idle { cursor: none }`, and returns on any of them.
+- `prefers-reduced-motion: reduce` drops the cell transition so bits snap instead of fading.
+
+## Traps already hit
+
+- **`serve -l <port>` is not honoured when the port is busy.** During the build, `npx serve . -l 5178` silently fell back to a random port because 5178 was held by an unrelated project, and the first Puppeteer run ended up screenshotting another site's directory listing. Always read the real URL out of the serve output instead of assuming the port you asked for.
+- **Faking the clock for tests needs `evaluateOnNewDocument`, not `evaluate`.** `script.js` reads the time as soon as it parses, so a `Date` override injected after navigation is too late.
+
+## How to test
+
+Serve the folder and check the bit pattern against a known time rather than eyeballing it:
+
+```bash
+npx --no-install serve .
+```
+
+Then run a Puppeteer script that stubs `window.Date` to a fixed timestamp via `page.evaluateOnNewDocument`, navigates, and reads `[...document.querySelectorAll('.bit')]` in DOM order. Rebuild columns with `bits[row * 6 + col]`. For 11:56:37 the six columns must be `0001, 0001, 0101, 0110, 0011, 0111`. Screenshot afterwards for the visual pass.
+
+Manual checks worth doing when changing timing: leave it running across a minute rollover, across the hour, and across 12:59:59 into 01:00:00.
+
+## How to deploy
+
+Static assets, so anything works. For Cloudflare Workers, a `wrangler.jsonc` with an assets binding pointed at the project root plus `wrangler deploy` is enough. Nothing here needs a server, KV, or secrets.
+
+## Known gaps
+
+- Portrait phone screens make the grid small, because the `21vh` term dominates when the viewport is tall and narrow. Fine for the stated desktop screensaver use, but a portrait media query raising that term would fix it.
+- No wake lock, so the OS screensaver or display sleep can still take over on top of this one. `navigator.wakeLock.request('screen')` on the fullscreen toggle would address it.
+- No animation beyond the 260ms cross-fade. Each bit flips independently, with no sweep or ripple.
+- Time zone is whatever the browser reports. There is no override.
