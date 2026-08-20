@@ -31,9 +31,11 @@ That exact case is the regression test described under "How to test".
 
 ## File map
 
-- `index.html`: document shell. Holds the empty `<main class="clock">` that the script fills, plus a visually hidden `#readout` live region carrying the time as text for screen readers. Inline SVG data-URI favicon. No external assets.
-- `style.css`: all colour tokens in `:root`, plus the grid and the on/off cell states.
-- `script.js`: grid construction, per-second tick, idle cursor hiding, fullscreen toggle. Around 100 lines, no framework.
+The three site files live in `public/`, which is the Worker's asset directory. Nothing outside `public/` is served.
+
+- `public/index.html`: document shell. Holds the empty `<main class="clock">` that the script fills, plus a visually hidden `#readout` live region carrying the time as text for screen readers. Inline SVG data-URI favicon. No external assets.
+- `public/style.css`: all colour tokens in `:root`, plus the grid and the on/off cell states.
+- `public/script.js`: grid construction, per-second tick, idle cursor hiding, fullscreen toggle. Around 100 lines, no framework.
 
 ## Colour and sizing tokens
 
@@ -84,10 +86,10 @@ Background tabs get throttled by the browser, so `visibilitychange` calls `tick(
 
 ## How to test
 
-Serve the folder and check the bit pattern against a known time rather than eyeballing it:
+Serve `public/` and check the bit pattern against a known time rather than eyeballing it:
 
 ```bash
-npx --no-install serve .
+npx --no-install serve public
 ```
 
 Then run a Puppeteer script that stubs `window.Date` to a fixed timestamp via `page.evaluateOnNewDocument`, navigates, and reads `[...document.querySelectorAll('.bit')]` in DOM order. Rebuild columns with `bits[row * 6 + col]`. For 11:56:37 the six columns must be `0001, 0001, 0101, 0110, 0011, 0111`. Screenshot afterwards for the visual pass.
@@ -102,7 +104,15 @@ Manual checks worth doing when changing timing: leave it running across a minute
 
 ## How to deploy
 
-Static assets, so anything works. For Cloudflare Workers, a `wrangler.jsonc` with an assets binding pointed at the project root plus `wrangler deploy` is enough. Nothing here needs a server, KV, or secrets.
+Deployed as a Cloudflare Worker serving static assets, live at https://binclock.tarolysander.workers.dev
+
+```bash
+wrangler deploy
+```
+
+That is the whole deploy. `wrangler.jsonc` points the assets binding at `./public` and there is no Worker script at all, no `main` entry, no bindings, no KV, no secrets. The `not_found_handling` is set to `single-page-application` so any path serves the clock rather than a 404.
+
+Connecting the Worker to the GitHub repo for automatic deploys is dashboard-only, with no wrangler command and no public API for it. The CLI deploy above has already run once, which is the prerequisite.
 
 ## Known gaps
 

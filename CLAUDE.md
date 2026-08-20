@@ -4,7 +4,7 @@
 
 ## Quick facts
 
-Static site, three files, no build and no dependencies: `index.html`, `style.css`, `script.js`.
+Static site, three files, no build and no dependencies: `public/index.html`, `public/style.css`, `public/script.js`. Deployed as a Cloudflare Worker asset site, live at https://binclock.tarolysander.workers.dev, via `wrangler deploy`.
 
 A binary clock screensaver. A 6 x 4 grid of squares shows BCD digits for a 12-hour time. Columns left to right are hour tens, hour units, minute tens, minute units, second tens, second units. Bottom row is the 1 bit, top row is the 8 bit.
 
@@ -19,7 +19,7 @@ A binary clock screensaver. A 6 x 4 grid of squares shows BCD digits for a 12-ho
 ## Running it
 
 ```bash
-npx --no-install serve .
+npx --no-install serve public
 ```
 
 Read the actual port out of the serve output. It falls back to a random port when the requested one is taken.
