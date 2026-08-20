@@ -39,12 +39,12 @@ That exact case is the regression test described under "How to test".
 
 All in `:root` in `style.css`:
 
-- `--bg` `hsl(20 20% 8%)` and `--bg-lift` `hsl(18 22% 12%)`: near-black with a warm brown cast, painted as a soft radial gradient so the centre lifts slightly behind the grid. The brief was "not too black, just a hint of colour".
+- `--bg` `hsl(20 19% 9%)`: flat near-black with a warm brown cast. The brief was "not too black, just a hint of colour". An earlier version painted a radial lift behind the grid; once the grid shrank, the gradient banded visibly across the empty field, so the background is now a single flat colour. Do not reintroduce it.
 - `--cell-off` `hsl(16 13% 15%)`: unlit cell, same warm family, visible enough that the grid still reads as a grid.
 - `--cell-on` `hsl(6 62% 95%)`: lit cell, near white with warmth and a pink lean.
 - `--glow`: low-alpha warm halo used as the lit cell's `box-shadow`.
-- `--cell` `min(14.5vw, 21vh)`: square edge length. The `vh` term wins on normal desktop aspect ratios; the `vw` term protects narrow windows.
-- `--gap` `calc(var(--cell) * 0.055)` and `--radius` `calc(var(--cell) * 0.04)`: deliberately small. Squares should nearly touch, with a thin divider and only faint corner softening.
+- `--cell` `min(6.2vw, 9.5vh)`: square edge length. The `vh` term wins on normal desktop aspect ratios; the `vw` term protects narrow windows. Sized so the whole grid reads about as wide as a laptop touchpad against its screen, roughly a third of the viewport width. It is deliberately not screen-filling.
+- `--gap` `calc(var(--cell) * 0.04)`: a hairline divider, nothing more. Squares should read as nearly touching. There is no corner radius anywhere: every edge is sharp, by request.
 
 Everything scales off `--cell`, so resizing the window is the only sizing control that exists.
 
@@ -64,7 +64,7 @@ Background tabs get throttled by the browser, so `visibilitychange` calls `tick(
 
 - Click anywhere, or press `F` or `Enter`, to toggle fullscreen via the Fullscreen API. Failures are swallowed, since `requestFullscreen` rejects when it is not driven by a user gesture.
 - The cursor hides after 2 seconds without pointer, key, or wheel input, through `body.idle { cursor: none }`, and returns on any of them.
-- `prefers-reduced-motion: reduce` drops the cell transition so bits snap instead of fading.
+- Each bit cross-fades over 220ms as it flips, so seconds tick over softly rather than snapping. `prefers-reduced-motion: reduce` drops the transition entirely.
 
 ## Traps already hit
 
@@ -91,5 +91,5 @@ Static assets, so anything works. For Cloudflare Workers, a `wrangler.jsonc` wit
 
 - Portrait phone screens make the grid small, because the `21vh` term dominates when the viewport is tall and narrow. Fine for the stated desktop screensaver use, but a portrait media query raising that term would fix it.
 - No wake lock, so the OS screensaver or display sleep can still take over on top of this one. `navigator.wakeLock.request('screen')` on the fullscreen toggle would address it.
-- No animation beyond the 260ms cross-fade. Each bit flips independently, with no sweep or ripple.
+- No animation beyond the 220ms cross-fade on each bit. Bits flip independently, with no sweep or ripple.
 - Time zone is whatever the browser reports. There is no override.
