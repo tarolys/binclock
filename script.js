@@ -74,7 +74,7 @@ const PALETTE = [
   { name: 'pastel purple', h: 274, s: 62, l: 87 },
   { name: 'pastel orange', h: 24, s: 82, l: 84 },
   { name: 'pastel cyan', h: 186, s: 62, l: 84 },
-  { name: 'grey', h: 0, s: 0, l: 78 }
+  { name: 'grey', h: 0, s: 0, l: 40 }
 ];
 
 const STORE_KEY = 'binclock:palette';

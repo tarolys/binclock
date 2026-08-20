@@ -3,12 +3,12 @@
   --off: 0.055;
   --cell-on: hsl(6 70% 97%);
 
-  /* The 96px term is what normally wins, and it is what makes Chrome zoom
+  /* The 76px term is what normally wins, and it is what makes Chrome zoom
      work: zoom scales the CSS pixel, so the grid grows and shrinks with it.
      Sizing purely in vw/vh made zoom a no-op, since the viewport shrinks by
      the same factor the units grow. The vw/vh terms are overflow rails for
      small windows and heavy zoom, nothing more. */
-  --cell: min(96px, 15vw, 22vh);
+  --cell: min(76px, 15vw, 22vh);
   --gap: calc(var(--cell) * 0.04);
 }
 
