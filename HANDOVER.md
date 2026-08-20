@@ -40,7 +40,7 @@ That exact case is the regression test described under "How to test".
 All in `:root` in `style.css`:
 
 - `--bg` `hsl(20 19% 9%)`: flat near-black with a warm brown cast. The brief was "not too black, just a hint of colour". An earlier version painted a radial lift behind the grid; once the grid shrank, the gradient banded visibly across the empty field, so the background is now a single flat colour. Do not reintroduce it.
-- `--cell-off` `hsl(16 13% 15%)`: unlit cell, same warm family, visible enough that the grid still reads as a grid.
+- `--off` `0.075`: the opacity an unlit cell sits at. Every cell is painted `--cell-on` and only its opacity changes, so an unlit one lands on roughly `hsl(23 10% 16%)` once composited over `--bg`: warm, dark, still visible enough that the grid reads as a grid.
 - `--cell-on` `hsl(6 62% 95%)`: lit cell, near white with warmth and a pink lean.
 - `--glow`: low-alpha warm halo used as the lit cell's `box-shadow`.
 - `--cell` `min(6.2vw, 9.5vh)`: square edge length. The `vh` term wins on normal desktop aspect ratios; the `vw` term protects narrow windows. Sized so the whole grid reads about as wide as a laptop touchpad against its screen, roughly a third of the viewport width. It is deliberately not screen-filling.
@@ -64,12 +64,14 @@ Background tabs get throttled by the browser, so `visibilitychange` calls `tick(
 
 - Click anywhere, or press `F` or `Enter`, to toggle fullscreen via the Fullscreen API. Failures are swallowed, since `requestFullscreen` rejects when it is not driven by a user gesture.
 - The cursor hides after 2 seconds without pointer, key, or wheel input, through `body.idle { cursor: none }`, and returns on any of them.
-- Each bit cross-fades over 220ms as it flips, so seconds tick over softly rather than snapping. `prefers-reduced-motion: reduce` drops the transition entirely.
+- Each bit fades as it flips: 180ms in, 700ms out. The asymmetry is deliberate, since an even fade at this contrast reads as an instant switch. Under `prefers-reduced-motion: reduce` those shorten to 120ms and 260ms, but the fade is never removed.
 
 ## Traps already hit
 
 - **`serve -l <port>` is not honoured when the port is busy.** During the build, `npx serve . -l 5178` silently fell back to a random port because 5178 was held by an unrelated project, and the first Puppeteer run ended up screenshotting another site's directory listing. Always read the real URL out of the serve output instead of assuming the port you asked for.
 - **Faking the clock for tests needs `evaluateOnNewDocument`, not `evaluate`.** `script.js` reads the time as soon as it parses, so a `Date` override injected after navigation is too late.
+- **`prefers-reduced-motion: reduce` is the default in more places than you would expect.** Headless Chrome reports `reduce` unless you call `page.emulateMediaFeatures`, and desktop Chrome reports it whenever Windows has animation effects switched off in Accessibility settings. An earlier version disabled the bit transition entirely under that query, which made the clock look like it had no fade at all on a perfectly normal machine. That is why the media query now shortens the durations rather than setting `transition: none`.
+- **`getComputedStyle(el, '::after')` does not report in-flight transition values.** An earlier version ran the fade on a pseudo-element, and every trace showed an instant 0 to 1 jump even when the fade was working. Keep animated properties on real elements so they stay measurable.
 
 ## How to test
 
@@ -81,6 +83,8 @@ npx --no-install serve .
 
 Then run a Puppeteer script that stubs `window.Date` to a fixed timestamp via `page.evaluateOnNewDocument`, navigates, and reads `[...document.querySelectorAll('.bit')]` in DOM order. Rebuild columns with `bits[row * 6 + col]`. For 11:56:37 the six columns must be `0001, 0001, 0101, 0110, 0011, 0111`. Screenshot afterwards for the visual pass.
 
+To check the fade, sample `getComputedStyle(cell).opacity` on every animation frame for a couple of seconds and confirm intermediate values appear on both edges. Run that trace under both `prefers-reduced-motion` values via `page.emulateMediaFeatures`, and run it as the only browser on the machine: two concurrent Puppeteer instances starve `requestAnimationFrame` down to a few frames per second and the trace comes back empty for the wrong reason.
+
 Manual checks worth doing when changing timing: leave it running across a minute rollover, across the hour, and across 12:59:59 into 01:00:00.
 
 ## How to deploy
@@ -91,5 +95,5 @@ Static assets, so anything works. For Cloudflare Workers, a `wrangler.jsonc` wit
 
 - Portrait phone screens make the grid small, because the `21vh` term dominates when the viewport is tall and narrow. Fine for the stated desktop screensaver use, but a portrait media query raising that term would fix it.
 - No wake lock, so the OS screensaver or display sleep can still take over on top of this one. `navigator.wakeLock.request('screen')` on the fullscreen toggle would address it.
-- No animation beyond the 220ms cross-fade on each bit. Bits flip independently, with no sweep or ripple.
+- No animation beyond the per-bit opacity fade. Bits flip independently, with no sweep or ripple.
 - Time zone is whatever the browser reports. There is no override.
