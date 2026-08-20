@@ -12,7 +12,9 @@ A binary clock screensaver. A 6 x 4 grid of squares shows BCD digits for a 12-ho
 
 - Never add a numeric time readout to the visible page. The hidden `#readout` element exists for screen readers only.
 - Every column keeps all 4 rows, including the ones whose bits can never light. The consistent rectangle is the point.
-- Colour and size values stay as `:root` custom properties in `style.css`. Do not hardcode them at use sites.
+- Colour and size values stay as `:root` custom properties in `style.css`. Do not hardcode them at use sites. `script.js` overwrites `--cell-on` and `--off` when the palette changes, so those two are contracts, not private details.
+- `--cell` keeps a px term as its first `min()` argument. Sizing it purely in viewport units silently breaks Chrome zoom.
+- Right-click cycles the cell colour through 18 entries. Left click is fullscreen.
 
 ## Running it
 

@@ -1,10 +1,14 @@
 :root {
-  --bg: hsl(20 19% 9%);
-  --off: 0.075;
-  --cell-on: hsl(6 62% 95%);
-  --glow: hsl(8 55% 86% / 0.1);
+  --bg: hsl(20 24% 5%);
+  --off: 0.055;
+  --cell-on: hsl(6 70% 97%);
 
-  --cell: min(6.2vw, 9.5vh);
+  /* The 96px term is what normally wins, and it is what makes Chrome zoom
+     work: zoom scales the CSS pixel, so the grid grows and shrinks with it.
+     Sizing purely in vw/vh made zoom a no-op, since the viewport shrinks by
+     the same factor the units grow. The vw/vh terms are overflow rails for
+     small windows and heavy zoom, nothing more. */
+  --cell: min(96px, 15vw, 22vh);
   --gap: calc(var(--cell) * 0.04);
 }
 
@@ -34,31 +38,25 @@ body.idle { cursor: none; }
 
 .bit {
   background: var(--cell-on);
-  box-shadow: 0 0 calc(var(--cell) * 0.4) var(--glow);
   opacity: var(--off);
-  transition: opacity 700ms cubic-bezier(0.33, 0, 0.67, 1);
+  transition: opacity 150ms linear;
   will-change: opacity;
 }
 
-/* An unlit cell is the same warm white held at low opacity over the
-   background, which lands on roughly hsl(23 10% 16%). Fading one element's
-   opacity beats cross-fading two colours: the transition is on a real
-   element, so it is both compositor-cheap and readable by getComputedStyle. */
+/* An unlit cell is the lit colour held at low opacity over the background.
+   Fading one element's opacity beats cross-fading two colours: opacity is a
+   compositor-only property, so a flip never repaints or relayouts, and the
+   transition sits on a real element where getComputedStyle can read it. */
 .bit.on {
   opacity: 1;
-  transition-duration: 180ms;
 }
-
-/* Asymmetric on purpose. A bit strikes in fast and decays out slowly; an even
-   fade at this contrast just reads as an instant switch. */
 
 /* Reduced motion shortens the fade instead of removing it. Chrome reports
    reduce whenever Windows animation effects are off, which is common, and
    killing the transition there made the clock look like it had none at all.
    Nothing here moves, so a brief opacity fade stays within the spirit. */
 @media (prefers-reduced-motion: reduce) {
-  .bit { transition-duration: 260ms; }
-  .bit.on { transition-duration: 120ms; }
+  .bit { transition-duration: 100ms; }
 }
 
 .sr-only {

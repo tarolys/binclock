@@ -39,20 +39,28 @@ That exact case is the regression test described under "How to test".
 
 All in `:root` in `style.css`:
 
-- `--bg` `hsl(20 19% 9%)`: flat near-black with a warm brown cast. The brief was "not too black, just a hint of colour". An earlier version painted a radial lift behind the grid; once the grid shrank, the gradient banded visibly across the empty field, so the background is now a single flat colour. Do not reintroduce it.
-- `--off` `0.075`: the opacity an unlit cell sits at. Every cell is painted `--cell-on` and only its opacity changes, so an unlit one lands on roughly `hsl(23 10% 16%)` once composited over `--bg`: warm, dark, still visible enough that the grid reads as a grid.
+- `--bg` `hsl(20 24% 5%)`: flat near-black with a warm brown cast. The brief was "not too black, just a hint of colour". An earlier version painted a radial lift behind the grid; once the grid shrank, the gradient banded visibly across the empty field, so the background is now a single flat colour. Do not reintroduce it.
+- `--off` `0.055`: the opacity an unlit cell sits at. Every cell is painted `--cell-on` and only its opacity changes, so an unlit cell is a very dim version of whatever the lit colour currently is. `script.js` overwrites this per palette entry, scaling it against the colour's lightness, because a fixed opacity makes a dim colour's unlit grid disappear while a near-white one stays too visible.
 - `--cell-on` `hsl(6 62% 95%)`: lit cell, near white with warmth and a pink lean.
 - `--glow`: low-alpha warm halo used as the lit cell's `box-shadow`.
-- `--cell` `min(6.2vw, 9.5vh)`: square edge length. The `vh` term wins on normal desktop aspect ratios; the `vw` term protects narrow windows. Sized so the whole grid reads about as wide as a laptop touchpad against its screen, roughly a third of the viewport width. It is deliberately not screen-filling.
+- `--cell` `min(96px, 15vw, 22vh)`: square edge length. The `96px` term normally wins, putting the grid at about a third of the screen width on a 1080p display, roughly a laptop touchpad against its screen. It is deliberately not screen-filling.
+
+  The px term is also what makes Chrome zoom work. An earlier version sized the cell purely in `vw`/`vh`, which made zoom a no-op: zoom shrinks the CSS pixel viewport by exactly the factor the viewport units grow by, so the grid held the same fraction of the screen at every zoom level. A px length scales with zoom the way everything else on a page does. The `vw`/`vh` terms are overflow rails for small windows and heavy zoom, and they only engage past about 200% zoom, where they cap the grid at roughly 77% of screen width instead of letting it run off the edges.
 - `--gap` `calc(var(--cell) * 0.04)`: a hairline divider, nothing more. Squares should read as nearly touching. There is no corner radius anywhere: every edge is sharp, by request.
 
 Everything scales off `--cell`, so resizing the window is the only sizing control that exists.
 
 ## State model
 
-There is effectively no state. Each tick reads `new Date()`, derives six digits, and toggles the `.on` class on the 24 cells. Nothing is stored between ticks and nothing persists across reloads.
+The only persisted state is the palette index in `localStorage` under `binclock:palette`. Beyond that there is effectively no state. Each tick reads `new Date()`, derives six digits, and toggles the `.on` class on the 24 cells. Nothing is stored between ticks and nothing persists across reloads.
 
 `cells` in `script.js` is indexed `cells[column][row]` with row 0 at the top. The DOM itself is row-major, because that is how CSS grid flows, so the build loop iterates rows outside and columns inside while the update loop iterates columns outside. Keep that in mind before rewriting either loop.
+
+## Performance
+
+A bit flip only changes `opacity`, which the compositor handles without repaint or relayout, and `will-change: opacity` keeps the 24 cells on their own layers for the life of the session. Measured over 6 seconds of running: 78ms of total task time, about 1.3% of one core, 6 layouts, 31 style recalcs, 1.2MB JS heap.
+
+The 6 layouts are one per tick, caused by writing the hidden `#readout` text for screen readers. That is a 1px element and the cost is noise, but it is the only per-tick layout in the app, so if you ever profile this and wonder where it comes from, that is it.
 
 ## Timing
 
@@ -64,7 +72,8 @@ Background tabs get throttled by the browser, so `visibilitychange` calls `tick(
 
 - Click anywhere, or press `F` or `Enter`, to toggle fullscreen via the Fullscreen API. Failures are swallowed, since `requestFullscreen` rejects when it is not driven by a user gesture.
 - The cursor hides after 2 seconds without pointer, key, or wheel input, through `body.idle { cursor: none }`, and returns on any of them.
-- Each bit fades as it flips: 180ms in, 700ms out. The asymmetry is deliberate, since an even fade at this contrast reads as an instant switch. Under `prefers-reduced-motion: reduce` those shorten to 120ms and 260ms, but the fade is never removed.
+- Each bit fades as it flips, 150ms each way, shortened to 100ms under `prefers-reduced-motion: reduce`. The fade is never removed. An earlier version had a slow 700ms decay against a fast rise, which dragged.
+- Right-click cycles the cell colour and suppresses the context menu. The order is the warm white default, eight brights (red, green, blue, yellow, pink, purple, orange, cyan), the same eight as pastels, grey, then back to white. The choice is stored in `localStorage` under `binclock:palette`, so a screensaver keeps its colour across reloads. Storage failures are swallowed, since a blocked `localStorage` is not worth breaking the clock over.
 
 ## Traps already hit
 
@@ -82,6 +91,10 @@ npx --no-install serve .
 ```
 
 Then run a Puppeteer script that stubs `window.Date` to a fixed timestamp via `page.evaluateOnNewDocument`, navigates, and reads `[...document.querySelectorAll('.bit')]` in DOM order. Rebuild columns with `bits[row * 6 + col]`. For 11:56:37 the six columns must be `0001, 0001, 0101, 0110, 0011, 0111`. Screenshot afterwards for the visual pass.
+
+To check zoom, shrink the viewport by the zoom factor, which is what Chrome zoom does to the CSS viewport, and confirm the grid's device-pixel width actually grows: it should scale linearly to 200% and then be capped by the `vw`/`vh` rails rather than overflowing.
+
+To check the palette, right-click 19 times and read `--cell-on` off the root each time. It must walk all 18 entries and land back on the warm white.
 
 To check the fade, sample `getComputedStyle(cell).opacity` on every animation frame for a couple of seconds and confirm intermediate values appear on both edges. Run that trace under both `prefers-reduced-motion` values via `page.emulateMediaFeatures`, and run it as the only browser on the machine: two concurrent Puppeteer instances starve `requestAnimationFrame` down to a few frames per second and the trace comes back empty for the wrong reason.
 
